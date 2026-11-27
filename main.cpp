@@ -1,18 +1,17 @@
-#include "leitor-instancias/Leitor.h"
-#include "PMR.h"
+#include "BinPacking.h"
 
 int main(int argc, char ** argv) {
     auto data = Data(argc, argv[1]);
     data.read();
 
-    PMR p(data);
+    BinPacking p(data);
 
     cout << "load sucesso\n";
-    for (int i = 0; i < p.mochilas.size(); i++) {
-        cout << "mochila " << i << ": ";
-        for(auto x : p.mochilas[i]) cout << x << ' ';
-        cout << endl;
+    
+    for (int i = 0; i < data.itens.size(); i++) {
+        cout << "item " << i << ": " << data.itens[i] << endl;
     }
+    cout << endl;
 
     p.Resolvedor(data);
 

@@ -28,4 +28,8 @@ void Data::read() {
     file >> k;
 
     itens.resize(n);
+
+    for(int i = 0; i < n; i++) {
+        file >> itens[i];
+    }
 }
