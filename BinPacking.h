@@ -5,7 +5,7 @@
 #include <ilcplex/ilocplex.h>
 #include <ilcplex/cplex.h>
 
-const int C = 1e6;
+const double C = 1e6;
 
 class BinPacking{
 public:
