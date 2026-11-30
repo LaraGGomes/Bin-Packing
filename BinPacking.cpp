@@ -13,7 +13,7 @@ BinPacking::BinPacking(Data &data) {
     }
 }
 
-int BinPacking::PMR(Data &data, vector<int> &duals) {
+double BinPacking::PMR(Data &data, vector<int> &duals) {
     IloEnv env;
     IloModel model(env);
 
@@ -25,7 +25,7 @@ int BinPacking::PMR(Data &data, vector<int> &duals) {
     for(int i = 0; i < data.n; i++) {
         IloExpr restricao(env);
 
-        // da pra otimizar pulando as primeiras n-1 mochilas
+        // da pra otimizar pulando as primeiras n-1 mochilas creio eu
         for(int m = 0; m < mochilas.size(); m++) {
             restricao += x[m]*mochilas[m][i];
         }
@@ -61,8 +61,11 @@ int BinPacking::PMR(Data &data, vector<int> &duals) {
     cplex.getDuals(duais, restricoes);
 
     for(IloInt i = 0; i < duais.getSize(); i++) {
-        cout << "Dual " << i << ": " << duais[i] << endl;
-        duals[i] = duais[i];
+        // cout << "Dual " << i << ": " << duais[i];
+
+        duals[i] = static_cast<int>(C*duais[i]);
+        
+        // cout << " -> " << duals[i] << endl;
     }
 
     restricoes.end();
@@ -71,13 +74,19 @@ int BinPacking::PMR(Data &data, vector<int> &duals) {
     double val = cplex.getObjValue();
     cout << "Val: " << val << endl << endl;
 
+    // cout << "Resposta: ";
+    // for(int i = 0; i < mochilas.size(); i++) {
+    //     cout << cplex.getValue(x[i]) << ' ';
+    // }
+    // cout << endl;
+
     cplex.clear();
     env.end();
 
     return val;
 }
 
-int BinPacking::SP(Data &data, vector<int> &duals, int &lb) {
+double BinPacking::SP(Data &data, vector<int> &duals) {
     /*
     Chamar função combo() pra resolver o subproblema com:
 
@@ -103,32 +112,37 @@ int BinPacking::SP(Data &data, vector<int> &duals, int &lb) {
         item x = {duals[i], data.itens[i], 0, i};
 
         itens.push_back(x);
-        cout << "combo " << i << ": " << x.p << ' ' << x.w << endl;
+        // cout << "combo " << i << ": " << x.p << ' ' << x.w << endl;
     }
 
-    // c = data.k       lb = lb      up = 0      def = true      rlx = false
-    stype res = combo(&itens[0], &itens[itens.size() - 1], data.k, lb, 0, true, false);
-    
-    cout << res << endl;
+    if(itens.empty()) return 0.0;
 
-    if(res > 1) {
+    // c = data.k       lb = 0      up = 0      def = true      rlx = false
+    stype res = combo(&itens[0], &itens[itens.size() - 1], data.k, 0, 0, true, false);
+    
+    // cout << res;
+
+    double retorno = static_cast<double>(res) / C;
+    
+    // cout << " -> " << retorno << endl;
+
+    if(retorno > 1.0) {
         vector<bool> m(data.n, false);
         for(auto &it : itens) {
             if(it.x) m[it.index] = true;
         }
         
-        cout << "nova mochila: ";
-        for(auto x : m) cout << x << ' ';
-        cout << endl;
+        // cout << "nova mochila: ";
+        // for(auto x : m) cout << x << ' ';
+        // cout << endl;
 
         mochilas.push_back(m);
-        // lb = res;
     }
 
-    return res;
+    return retorno;
 }
 
-int BinPacking::Resolvedor(Data &data) {
+double BinPacking::Resolvedor(Data &data) {
     /*
         Resolver o subproblema, obter a nova coluna gerada e adicionar nas mochilas 
             min 1 - D1 - D2 - D3 - D4 : D -> dual
@@ -139,7 +153,6 @@ int BinPacking::Resolvedor(Data &data) {
     */
     
     vector<int> duals(data.n);
-    int lb = 0;
 
     PMR(data, duals);
 
@@ -147,20 +160,18 @@ int BinPacking::Resolvedor(Data &data) {
     // for(auto x : duals) cout << x << ' ';
     // cout << endl;
 
-    int res = 1 - SP(data, duals, lb);
+    double res = 1.0 - SP(data, duals);
     
-    // to em dúvida se é pra ficar atualizando o LB (acho que sim)
-    // e ficar comparando o res com o LB (acho que não(?))
     while(res < 0) {
         PMR(data, duals);
 
-        res = 1 - SP(data, duals, lb);
-        cout << "res: " << res << endl;
+        res = 1 - SP(data, duals);
+        // cout << "res: " << res << endl;
     }
 
     // Saiu do loop, então não tem como melhorar a solução
-    cout << "fim!\n";
-    cout << "res: " << res << endl;
+    // cout << "fim!\n";
+    // cout << "res: " << res << endl;
 
     return PMR(data, duals);
 

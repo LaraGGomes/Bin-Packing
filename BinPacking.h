@@ -5,17 +5,19 @@
 #include <ilcplex/ilocplex.h>
 #include <ilcplex/cplex.h>
 
+const int C = 1e6;
+
 class BinPacking{
 public:
     vector<vector<bool>> mochilas;
 
     BinPacking(Data &);
 
-    int Resolvedor(Data &);
+    double Resolvedor(Data &);
 
 private: 
-    int BinPacking::PMR(Data &, vector<int> &);
-    int SP(Data &, vector<int> &, int &);
+    double PMR(Data &, vector<int> &);
+    double SP(Data &, vector<int> &);
 };
 
 #endif
