@@ -1,90 +1,7 @@
 #include "BinPacking.h"
 #include "combo.c"
 
-BinPacking::BinPacking(Data &data) {
-    int n = data.n;
-    mochilas.resize(n);
-
-    for(int i = 0; i < n; i++) {
-        vector<bool> m(n, false);
-
-        m[i] = true;
-        mochilas[i] = m;
-    }
-}
-
-double BinPacking::PMR(Data &data, vector<int> &duals) {
-    IloEnv env;
-    IloModel model(env);
-
-    IloNumVarArray x(env, mochilas.size(), 0, IloInfinity);    // variáveis Xi pra representar o uso da mochila i
-
-    // restrições
-    IloRangeArray restricoes(env);
-
-    for(int i = 0; i < data.n; i++) {
-        IloExpr restricao(env);
-
-        // da pra otimizar pulando as primeiras n-1 mochilas creio eu
-        for(int m = 0; m < mochilas.size(); m++) {
-            restricao += x[m]*mochilas[m][i];
-        }
-
-        restricoes.add(restricao == 1);     // Σ (x[m] * mochilas[m][i]) = 1
-
-        // cout << "Restricao " << i << ": " << restricao << " = 1\n";
-        restricao.end();
-    }
-    cout << endl;
-
-    model.add(restricoes);
-
-    IloExpr somatorio = IloSum(x);
-    
-    // função objetivo
-    model.add(IloMinimize(env, somatorio));
-    
-    somatorio.end();
-
-    // resolver e pegar o dual
-    IloCplex cplex(env);
-
-    cplex.extract(model);
-    if (!cplex.solve()) {
-        cout << "Deu problema no resolvedor.\n";
-        exit(1);
-    }
-
-    // cout << "Sucesso no resolvedor!\n";
-
-    IloNumArray duais(env);
-    cplex.getDuals(duais, restricoes);
-
-    for(IloInt i = 0; i < duais.getSize(); i++) {
-        // cout << "Dual " << i << ": " << duais[i];
-
-        duals[i] = static_cast<int>(C*duais[i]);
-        
-        // cout << " -> " << duals[i] << endl;
-    }
-
-    restricoes.end();
-    duais.end();
-
-    double val = cplex.getObjValue();
-    cout << "Val: " << val << endl << endl;
-
-    // cout << "Resposta: ";
-    // for(int i = 0; i < mochilas.size(); i++) {
-    //     cout << cplex.getValue(x[i]) << ' ';
-    // }
-    // cout << endl;
-
-    cplex.clear();
-    env.end();
-
-    return val;
-}
+BinPacking::BinPacking(Data &data) { n = data.n; }
 
 double BinPacking::SP(Data &data, vector<int> &duals) {
     /*
@@ -107,7 +24,7 @@ double BinPacking::SP(Data &data, vector<int> &duals) {
         index - no vetor de itens
     */
     vector<item> itens;
-    for(int i = 0; i < data.n; i++) {
+    for(int i = 0; i < n; i++) {
         if (duals[i] <= 0) continue;
         item x = {duals[i], data.itens[i], 0, i};
 
@@ -119,30 +36,58 @@ double BinPacking::SP(Data &data, vector<int> &duals) {
 
     // c = data.k       lb = 0      up = 0      def = true      rlx = false
     stype res = combo(&itens[0], &itens[itens.size() - 1], data.k, 0, 0, true, false);
-    
-    // cout << res;
 
     double retorno = static_cast<double>(res) / C;
-    
-    // cout << " -> " << retorno << endl;
 
     if(retorno > 1.0) {
-        vector<bool> m(data.n, false);
+        IloNumColumn col = obj(1.0);
         for(auto &it : itens) {
-            if(it.x) m[it.index] = true;
+            if (it.x) {
+                col += restricoes[it.index](1.0);
+            }
         }
-        
-        // cout << "nova mochila: ";
-        // for(auto x : m) cout << x << ' ';
-        // cout << endl;
 
-        mochilas.push_back(m);
+        x.add(IloNumVar(col, 0, IloInfinity));
+
+        col.end();
     }
 
     return retorno;
 }
 
 double BinPacking::Resolvedor(Data &data) {
+    // PMR !!!
+
+    IloEnv env;
+    IloModel model(env);
+
+    // restrições
+    restricoes = IloRangeArray(env, n);
+
+    for(int i = 0; i < n; i++) {
+        restricoes[i] = IloRange(env, 1, 1);     // Σ (x[m] * mochilas[m][i]) = 1
+    }
+
+    model.add(restricoes);
+    
+    // função objetivo
+    obj = IloMinimize(env);    // obj minimizar
+    model.add(obj);
+
+    // variáveis (colunas)
+    x = (env);
+
+    for(int i = 0; i < n; i++) {
+        // adicionar as primeiras variáveis (mochilas com 1 elemento)
+
+        IloNumColumn col = obj(1.0);    // custo na função obj
+        col += restricoes[i](1.0);      // na restrição i, tem coeficiente 1 (tem o item i na mochila)
+
+        x.add(IloNumVar(col, 0, IloInfinity));  // add coluna nas variáveis
+        
+        col.end();
+    }
+
     /*
         Resolver o subproblema, obter a nova coluna gerada e adicionar nas mochilas 
             min 1 - D1 - D2 - D3 - D4 : D -> dual
@@ -152,27 +97,59 @@ double BinPacking::Resolvedor(Data &data) {
         vez e retorna a quantidade de mochilas utilizadas
     */
     
-    vector<int> duals(data.n);
+    IloNumArray duais(env, n);
+    vector<int> duals(n);
+    IloCplex cplex(env);
 
-    PMR(data, duals);
+    cplex.extract(model);
+    if (!cplex.solve()) {
+        cout << "Deu problema no resolvedor.\n";
+        exit(1);
+    }
 
-    // cout << "Os duals aqui : ";
-    // for(auto x : duals) cout << x << ' ';
-    // cout << endl;
+    cplex.getDuals(duais, restricoes);
+    for(IloInt i = 0; i < duais.getSize(); i++) {
+        duals[i] = static_cast<int>(C*duais[i]);
+    }
 
     double res = 1.0 - SP(data, duals);
     
     while(res < 0) {
-        PMR(data, duals);
-
+        cplex.extract(model);
+        if (!cplex.solve()) {
+            cout << "Deu problema no resolvedor.\n";
+            exit(1);
+        }
+        
+        cplex.getDuals(duais, restricoes);
+        for(IloInt i = 0; i < duais.getSize(); i++) {
+            duals[i] = static_cast<int>(C*duais[i]);
+        }
+        
         res = 1 - SP(data, duals);
-        // cout << "res: " << res << endl;
+        cout << "res: " << res << endl;
     }
-
+    
     // Saiu do loop, então não tem como melhorar a solução
     // cout << "fim!\n";
     // cout << "res: " << res << endl;
+    
+    cplex.extract(model);
+    if (!cplex.solve()) {
+        cout << "Deu problema no resolvedor.\n";
+        exit(1);
+    }
 
-    return PMR(data, duals);
+    restricoes.end();
+    duais.end();
+
+    double val = cplex.getObjValue();
+    cout << "Val: " << val << endl << endl;
+
+
+    cplex.clear();
+    env.end();
+
+    return val;
 
 }

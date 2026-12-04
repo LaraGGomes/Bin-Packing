@@ -9,14 +9,16 @@ const double C = 1e6;
 
 class BinPacking{
 public:
-    vector<vector<bool>> mochilas;
-
+    int n;
     BinPacking(Data &);
 
     double Resolvedor(Data &);
 
 private: 
-    double PMR(Data &, vector<int> &);
+    IloObjective obj;
+    IloRangeArray restricoes;
+    IloNumVarArray x;
+
     double SP(Data &, vector<int> &);
 };
 
