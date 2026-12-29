@@ -12,6 +12,7 @@ public:
     int n;
     BinPacking(Data &);
 
+    double knapsack(Data &, vector<int> &);
     double Resolvedor(Data &);
 
 private: 

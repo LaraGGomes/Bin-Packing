@@ -3,6 +3,61 @@
 
 BinPacking::BinPacking(Data &data) { n = data.n; }
 
+// modelo pra resolver o problema da mochila sem o combo 
+double BinPacking::knapsack(Data &data, vector<int> &duals) {
+    /*
+    n itens - cada um com peso e valor
+    capacidade k da mochila
+    objetivo: maior soma dos valores dos itens que cabem na capacidade
+    */
+
+    IloEnv env;
+    IloModel model(env);
+
+    IloBoolVarArray var(env, n); // variáveis binárias de itens nas mochilas
+
+    // função obj e restrições
+    IloExpr valorTotal(env);
+    IloExpr pesoTotal(env);
+
+    for(int i = 0; i < n; i++) {
+        if(duals[i] > 0) valorTotal += (var[i] * duals[i]);
+        pesoTotal += (var[i] * data.itens[i]);
+    }
+
+    model.add(IloMaximize(env, valorTotal));        // obj
+    model.add(IloRange(env, 0, pesoTotal, data.k)); // restrição - somatório dos pesos dos itens na mochila >= 0 e <= k
+
+    valorTotal.end();
+    pesoTotal.end();
+
+    IloCplex cplex(model);
+
+    if (!cplex.solve()) {
+        cout << "Deu problema no resolvedor.\n";
+        exit(1);
+    }
+
+    double val = static_cast<double>(cplex.getObjValue()) / C;
+
+    if(val > 1.0) {
+        IloNumColumn col = obj(1.0);
+        for(int i = 0; i < n; i++) {
+            if (cplex.getValue(var[i]) > 0.5) {
+                col += restricoes[i](1.0);
+            }
+        }
+
+        x.add(IloNumVar(col, 0, IloInfinity));
+
+        col.end();
+    }
+
+    env.end();
+
+    return val;
+}
+
 double BinPacking::SP(Data &data, vector<int> &duals) {
     /*
     Chamar função combo() pra resolver o subproblema com:
@@ -100,8 +155,8 @@ double BinPacking::Resolvedor(Data &data) {
     IloNumArray duais(env, n);
     vector<int> duals(n);
     IloCplex cplex(env);
+    double val;
 
-    cplex.extract(model);
     if (!cplex.solve()) {
         cout << "Deu problema no resolvedor.\n";
         exit(1);
@@ -112,6 +167,7 @@ double BinPacking::Resolvedor(Data &data) {
         duals[i] = static_cast<int>(C*duais[i]);
     }
 
+    val = cplex.getObjValue();
     double res = 1.0 - SP(data, duals);
     
     while(res < 0) {
@@ -126,6 +182,8 @@ double BinPacking::Resolvedor(Data &data) {
             duals[i] = static_cast<int>(C*duais[i]);
         }
         
+        val = cplex.getObjValue();
+        
         res = 1 - SP(data, duals);
         cout << "res: " << res << endl;
     }
@@ -133,19 +191,11 @@ double BinPacking::Resolvedor(Data &data) {
     // Saiu do loop, então não tem como melhorar a solução
     // cout << "fim!\n";
     // cout << "res: " << res << endl;
-    
-    cplex.extract(model);
-    if (!cplex.solve()) {
-        cout << "Deu problema no resolvedor.\n";
-        exit(1);
-    }
 
     restricoes.end();
     duais.end();
 
-    double val = cplex.getObjValue();
     cout << "Val: " << val << endl << endl;
-
 
     cplex.clear();
     env.end();
